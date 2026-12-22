@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">The1Endds Gilla Mod Kit</string>
+    <string name="title">The1Endds Gilla Mod Kit</string>
+    <string name="download_all">Download all</string>
+    <string name="whats_downloaded">Whats being downloaded when clicking download all</string>
+    <string name="status_ready">Ready</string>
+</resources>
