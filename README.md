@@ -1,25 +1,32 @@
 # The1Endds Gilla Mod Kit
 
-Simple Android installer app for Gilla / VR related tools.
+Simple Android installer for Gilla / VR tools.
 
-## What it does
-- Shows **The1Endds Gilla Mod Kit** title
-- **Download all** button → only downloads/installs the ones that are **not** already installed
-- **Whats being downloaded...** button → popup listing every APK + current install status
-- Prompts you to allow installs from this app (opens the Unknown Sources / Install unknown apps settings)
+## How local APKs work (what you asked for)
 
-## Currently downloadable
-Only **tiramisu** has a public link right now:
-https://github.com/justbytee/tiramisu/releases/download/v.01.3/tiramisu.apk
+Put the APKs you want included **inside** the app here:
 
-The others (GillaMod, LightningLauncher, RASPSU, DeRootify, Device Unbanner) need permanent download links or to be added as assets.
+```
+app/src/main/assets/
+├── GillaMod-REVOKE_MENU.apk
+├── LightningLauncher.apk
+├── DeRootify-v1.0.2.apk
+├── Device Unbanner.apk
+└── RASPSU.apk          (if you have it)
+```
 
-## How to get the APK
-1. Go to the **Actions** tab
-2. Open the latest **Build KIT APK** run
-3. Download the artifact `Gilla-Mod-Kit-debug`
+Then rebuild. The app will:
+1. Check which packages are already installed
+2. Prefer the local file from assets/ (no internet needed)
+3. Fall back to download only for tiramisu (the only one with a public URL right now)
 
-Or trigger a new build with **Run workflow**.
+## Current built APK
+Go to **Actions** → latest successful run → download **Gilla-Mod-Kit-debug** artifact.
 
-## Build yourself
-Open in Android Studio → Build → Build Bundle(s) / APK(s) → Build APK(s)
+## To include the APKs you gave me
+1. Clone or download this repo
+2. Drop the 4 APKs into `app/src/main/assets/`
+3. Commit + push (or just open in Android Studio and build)
+4. The next Actions build will bake them into the KIT APK as local assets
+
+Note: GillaMod is ~34MB and Lightning ~2.7MB. That’s fine. RASPSU was never uploaded so it’s not here. tiramisu is 170MB+ so it stays as download only.

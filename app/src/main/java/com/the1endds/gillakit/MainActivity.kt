@@ -15,14 +15,14 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
-import androidx.core.content.ContextCompat
 import com.the1endds.gillakit.databinding.ActivityMainBinding
 import java.io.File
+import java.io.FileOutputStream
 
 data class ApkItem(
     val displayName: String,
     val packageName: String,
-    val downloadUrl: String? = null,   // null = no public URL yet
+    val downloadUrl: String? = null,
     val fileName: String
 )
 
@@ -30,47 +30,20 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
-    // The list that shows in the info popup + what "Download all" tries
     private val apkList = listOf(
-        ApkItem(
-            displayName = "GillaMod REVOKE MENU",
-            packageName = "com.gilla.launcher",
-            downloadUrl = null, // no public link yet
-            fileName = "GillaMod-REVOKE_MENU.apk"
-        ),
-        ApkItem(
-            displayName = "Lightning Launcher",
-            packageName = "com.threethan.launcher",
-            downloadUrl = null,
-            fileName = "LightningLauncher.apk"
-        ),
-        ApkItem(
-            displayName = "RASPSU",
-            packageName = "unknown.raspsu", // update when you have the real package
-            downloadUrl = null,
-            fileName = "RASPSU.apk"
-        ),
-        ApkItem(
-            displayName = "DeRootify v1.0.2",
-            packageName = "com.derootify.app",
-            downloadUrl = null,
-            fileName = "DeRootify-v1.0.2.apk"
-        ),
-        ApkItem(
-            displayName = "Device Unbanner (HWID Bypass)",
-            packageName = "com.gilla.hwidswitcher",
-            downloadUrl = null,
-            fileName = "Device Unbanner.apk"
-        ),
-        ApkItem(
-            displayName = "tiramisu",
-            packageName = "tir.am.isu",
-            downloadUrl = "https://github.com/justbytee/tiramisu/releases/download/v.01.3/tiramisu.apk",
-            fileName = "tiramisu.apk"
-        )
+        ApkItem("GillaMod REVOKE MENU", "com.gilla.launcher", null, "GillaMod-REVOKE_MENU.apk"),
+        ApkItem("Lightning Launcher", "com.threethan.launcher", null, "LightningLauncher.apk"),
+        ApkItem("RASPSU", "unknown.raspsu", null, "RASPSU.apk"),
+        ApkItem("DeRootify v1.0.2", "com.derootify.app", null, "DeRootify-v1.0.2.apk"),
+        ApkItem("Device Unbanner (HWID Bypass)", "com.gilla.hwidswitcher", null, "Device Unbanner.apk"),
+        ApkItem("tiramisu", "tir.am.isu",
+            "https://github.com/justbytee/tiramisu/releases/download/v.01.3/tiramisu.apk",
+            "tiramisu.apk")
     )
 
     private var currentDownloadId: Long = -1L
+    private var pendingInstallQueue = mutableListOf<ApkItem>()
+
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) ?: return
@@ -85,11 +58,11 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Register download complete receiver
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(downloadReceiver, filter, RECEIVER_EXPORTED)
         } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(downloadReceiver, filter)
         }
 
@@ -98,32 +71,29 @@ class MainActivity : AppCompatActivity() {
                 promptEnableUnknownSources()
                 return@setOnClickListener
             }
-            startDownloadAll()
+            startInstallAll()
         }
 
         binding.btnWhatsDownloaded.setOnClickListener {
             showWhatsBeingDownloaded()
         }
 
-        // First launch soft check
         if (!canInstallPackages()) {
             binding.statusText.text = "Need permission to install APKs → tap Download all"
+        } else {
+            binding.statusText.text = "Ready — put APKs in assets/ for local install"
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        try {
-            unregisterReceiver(downloadReceiver)
-        } catch (_: Exception) {}
+        try { unregisterReceiver(downloadReceiver) } catch (_: Exception) {}
     }
 
     private fun canInstallPackages(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
+        } else true
     }
 
     private fun promptEnableUnknownSources() {
@@ -137,7 +107,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     startActivity(intent)
                 } catch (e: Exception) {
-                    // Fallback for older / weird devices
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
             }
@@ -154,23 +123,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hasLocalAsset(fileName: String): Boolean {
+        return try {
+            assets.open(fileName).close()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun showWhatsBeingDownloaded() {
         val sb = StringBuilder()
         sb.append("These APKs are in the kit:\n\n")
         apkList.forEachIndexed { index, item ->
-            val status = if (isPackageInstalled(item.packageName)) "✅ already installed" else "⬇️ will download / install"
+            val installed = isPackageInstalled(item.packageName)
+            val local = hasLocalAsset(item.fileName)
+            val status = when {
+                installed -> "✅ already installed"
+                local -> "📦 local asset → will install"
+                item.downloadUrl != null -> "⬇️ will download"
+                else -> "❌ no local file + no download link"
+            }
             sb.append("${index + 1}. ${item.displayName}\n   $status\n\n")
         }
-        sb.append("\nOnly the ones that are NOT already installed will be downloaded.")
+        sb.append("Only missing ones get installed.")
 
         AlertDialog.Builder(this)
-            .setTitle("Whats being downloaded")
+            .setTitle("Whats being downloaded / installed")
             .setMessage(sb.toString())
             .setPositiveButton("Got it", null)
             .show()
     }
 
-    private fun startDownloadAll() {
+    private fun startInstallAll() {
         val missing = apkList.filter { !isPackageInstalled(it.packageName) }
 
         if (missing.isEmpty()) {
@@ -179,27 +164,68 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Right now only tiramisu has a real public URL.
-        // The others will show as "no download link yet".
-        val downloadable = missing.filter { it.downloadUrl != null }
+        pendingInstallQueue.clear()
+        pendingInstallQueue.addAll(missing)
 
-        if (downloadable.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("No public links yet")
-                .setMessage(
-                    "Right now only tiramisu has a public download URL.\n\n" +
-                    "GillaMod, Lightning, RASPSU, DeRootify and Device Unbanner need permanent links " +
-                    "or to be put in the app assets.\n\n" +
-                    "Tell me the links and I’ll wire them in."
-                )
-                .setPositiveButton("OK", null)
-                .show()
+        processNextInQueue()
+    }
+
+    private fun processNextInQueue() {
+        if (pendingInstallQueue.isEmpty()) {
+            binding.statusText.text = "Done with queue"
+            binding.progressBar.visibility = android.view.View.GONE
+            binding.btnDownloadAll.isEnabled = true
             return
         }
 
-        // Start with the first downloadable one (can expand later to queue)
-        val next = downloadable.first()
-        downloadApk(next)
+        val next = pendingInstallQueue.removeAt(0)
+
+        // Prefer local asset
+        if (hasLocalAsset(next.fileName)) {
+            binding.statusText.text = "Installing local: ${next.displayName}"
+            binding.progressBar.visibility = android.view.View.VISIBLE
+            binding.progressBar.isIndeterminate = true
+            binding.btnDownloadAll.isEnabled = false
+
+            val extracted = extractAssetToCache(next.fileName)
+            if (extracted != null) {
+                installApkFile(extracted)
+                // After user finishes the system install dialog, they can tap Download all again for the rest
+                // or we could chain, but system install is async so keep simple for now
+                binding.statusText.text = "Install prompt shown for ${next.displayName}. Tap Download all again for next."
+                binding.progressBar.visibility = android.view.View.GONE
+                binding.btnDownloadAll.isEnabled = true
+            } else {
+                binding.statusText.text = "Failed to extract ${next.fileName}"
+                processNextInQueue()
+            }
+            return
+        }
+
+        // Fallback to download if URL exists
+        if (next.downloadUrl != null) {
+            downloadApk(next)
+            return
+        }
+
+        // Nothing available
+        Toast.makeText(this, "No local asset or URL for ${next.displayName}", Toast.LENGTH_SHORT).show()
+        processNextInQueue()
+    }
+
+    private fun extractAssetToCache(fileName: String): File? {
+        return try {
+            val outFile = File(cacheDir, fileName)
+            assets.open(fileName).use { input ->
+                FileOutputStream(outFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            outFile
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
     }
 
     private fun downloadApk(item: ApkItem) {
@@ -221,7 +247,6 @@ class MainActivity : AppCompatActivity() {
 
         val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         currentDownloadId = dm.enqueue(request)
-
         Toast.makeText(this, "Started download: ${item.displayName}", Toast.LENGTH_SHORT).show()
     }
 
