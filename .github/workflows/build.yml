@@ -21,17 +21,18 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'tools platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Create Gradle Wrapper
         run: |
           gradle wrapper --gradle-version 8.9 || true
-          if [ ! -f gradlew ]; then
-            # fallback if gradle not on path
-            curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
-            unzip -q gradle.zip
-            ./gradle-8.9/bin/gradle wrapper --gradle-version 8.9
+          if [ ! -f ./gradlew ]; then
+            curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+            unzip -q /tmp/gradle.zip -d /tmp
+            /tmp/gradle-8.9/bin/gradle wrapper --gradle-version 8.9
           fi
-          chmod +x gradlew
+          chmod +x ./gradlew
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
@@ -42,3 +43,4 @@ jobs:
           name: Gilla-Mod-Kit-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+          if-no-files-found: warn
