@@ -20,13 +20,10 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'tools platform-tools platforms;android-35 build-tools;35.0.0'
+        uses: android-actions/setup-android@v4
 
       - name: Create Gradle Wrapper
         run: |
-          gradle wrapper --gradle-version 8.9 || true
           if [ ! -f ./gradlew ]; then
             curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
             unzip -q /tmp/gradle.zip -d /tmp
@@ -34,8 +31,10 @@ jobs:
           fi
           chmod +x ./gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Accept licenses & build
+        run: |
+          yes | sdkmanager --licenses || true
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
